@@ -977,7 +977,6 @@ class QLearner:
         if self.mixer is not None:
             mix_ins, targ_mix_ins = self._get_mixer_ins(batch)
 
-            chosen_action_qvals = self.mixer(chosen_action_qvals, mix_ins)
             gamma = self.args.gamma
 
             target_max_qvals = self.target_mixer(target_max_qvals, targ_mix_ins)
@@ -987,6 +986,11 @@ class QLearner:
             if self.args.popart:
                 targets = self.mixer.popart_update(
                     targets, mask)
+
+            # PopArt changes both the target normalization and the mixer's
+            # output scale. Build predictions afterwards so the TD error uses
+            # the same normalization on both sides.
+            chosen_action_qvals = self.mixer(chosen_action_qvals, mix_ins)
 
             if self.args.agent['imagine']:
                 # don't need last timestep
