@@ -84,6 +84,10 @@ The low-level agent network is also parameter-shared, which follows the standard
 
 ## Important Training Details
 
+The FF, LBF and SMAC presets use `task_allocation: mappo` and `alloc_policy: mappo`.
+Their `alloc_critic: ppo` setting selects the centralized team value network used by MAPPO.
+For experiments that require the retired `task_allocation: ppo` mode, use commit `bfa8431`.
+
 Current high-level MAPPO settings include:
 
 - GAE for high-level advantage estimation;

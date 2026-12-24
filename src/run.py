@@ -295,9 +295,6 @@ def run_sequential(args, logger):
             if args.hier_agent["task_allocation"] is not None or args.hier_agent["copa"]:
                 scheme["hier_decision"] = {"vshape": (1,), "dtype": th.uint8}
                 args.pre_transition_items += ['hier_decision']
-            if args.hier_agent["task_allocation"] == "ppo":
-                scheme["alloc_logprob"] = {"vshape": (1,)}
-                scheme["alloc_value"] = {"vshape": (1,)}
             if args.hier_agent["task_allocation"] == "mappo":
                 scheme["alloc_actions"] = {"vshape": (1,), "group": "agents", "dtype": th.long}
                 scheme["alloc_logprob"] = {"vshape": (1,), "group": "agents"}
@@ -436,18 +433,6 @@ def run_sequential(args, logger):
 
                 learner.train(episode_sample, runner.t_env, episode)
 
-                if args.hier_agent["task_allocation"] == "ppo":
-                    ppo_update_interval = max(1, int(args.hier_agent.get("ppo_update_interval", 1)))
-                    # Slow-update option for high-level PPO: update every N episodes.
-                    if (episode % ppo_update_interval) != 0:
-                        continue
-                    alloc_episode_sample = episode_batch
-                    max_ep_t = alloc_episode_sample.max_t_filled()
-                    alloc_episode_sample = alloc_episode_sample[:, :max_ep_t]
-                    if alloc_episode_sample.device != args.device:
-                        alloc_episode_sample.to(args.device)
-                    learner.alloc_train_ppo(alloc_episode_sample, runner.t_env, episode)
-
                 if args.hier_agent["task_allocation"] == "aql":
                     filters = {}
                     if args.hier_agent['decay_old'] > 0:
@@ -532,26 +517,29 @@ def args_sanity_check(config, console_logger):
     else:
         config["test_nepisode"] = (config["test_nepisode"]//config["batch_size_run"]) * config["batch_size_run"]
 
-    if (config["hier_agent"]["task_allocation"] is not None
-            or config["agent"]["subtask_cond"] is not None):
-        assert (config["agent"]["subtask_cond"] is not None
-                and config["hier_agent"]["task_allocation"] is not None), (
+    hier = config["hier_agent"]
+    allocation = hier["task_allocation"]
+    if allocation not in (None, "heuristic", "random", "random_fixed", "aql", "mappo"):
+        raise ValueError(
+            f"Unsupported hier_agent.task_allocation={allocation!r}. "
+            "Choose mappo, aql, heuristic, random, random_fixed or leave it unset."
+        )
+
+    if allocation is not None or config["agent"]["subtask_cond"] is not None:
+        assert config["agent"]["subtask_cond"] is not None and allocation is not None, (
             "Subtask-conditioning type and task allocation must be specified together")
 
-    if config["hier_agent"]["task_allocation"] == "ppo":
-        if config["hier_agent"]["alloc_policy"] in ["autoreg", "autoreg_ppo"]:
-            config["hier_agent"]["alloc_policy"] = "matching_ppo"
-        if config["hier_agent"]["alloc_critic"] == "standard":
-            config["hier_agent"]["alloc_critic"] = "ppo"
-        config["hier_agent"]["ppo_update_interval"] = max(1, int(config["hier_agent"].get("ppo_update_interval", 1)))
-
-    if config["hier_agent"]["task_allocation"] == "mappo":
-        config["hier_agent"]["alloc_policy"] = config["hier_agent"].get("alloc_policy", "mappo") or "mappo"
+    if allocation == "mappo":
+        hier["alloc_policy"] = hier.get("alloc_policy") or "mappo"
+        if hier["alloc_policy"] != "mappo":
+            raise ValueError("task_allocation='mappo' requires alloc_policy='mappo'.")
         # MAPPO-style high-level allocator uses a centralized team critic.
         # Treat "mappo" or legacy "standard" as the PPO centralized critic.
-        if config["hier_agent"]["alloc_critic"] in ["standard", "mappo"]:
-            config["hier_agent"]["alloc_critic"] = "ppo"
-        config["hier_agent"]["ppo_update_interval"] = max(1, int(config["hier_agent"].get("ppo_update_interval", 1)))
+        if hier["alloc_critic"] in ["standard", "mappo"]:
+            hier["alloc_critic"] = "ppo"
+        hier["ppo_update_interval"] = max(1, int(hier.get("ppo_update_interval", 1)))
+    elif allocation == "aql" and hier["alloc_policy"] != "autoreg":
+        raise ValueError("task_allocation='aql' requires alloc_policy='autoreg'.")
 
     # assert (config["run_mode"] in ["parallel_subproc"] and config["use_replay_buffer"]) or (not config["run_mode"] in ["parallel_subproc"]),  \
     #     "need to use replay buffer if running in parallel mode!"

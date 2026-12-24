@@ -65,7 +65,7 @@ agent:
   imagine: False
   subtask_cond: # None, options=['mask', 'full_obs'], method by which we condition agents on their subtask
 hier_agent:
-  task_allocation: # None, options=['heuristic', 'aql', 'random', 'random_fixed']
+  task_allocation: # None, options=['heuristic', 'aql', 'mappo', 'random', 'random_fixed']
   copa: False  # whether to use Coach-Player framework - code adapted from official https://github.com/Cranial-XIX/marl-copa
   mask_copa: True  # whether to mask COPA when combined with task allocation
   copa_vi_loss: True  # whether to train VI loss with COPA
@@ -81,10 +81,10 @@ hier_agent:
   alloc_pi_lr:  # defaults to top-level lr when unset
   alloc_q_lr:  # defaults to top-level lr when unset
   use_discounted_return: False  # discounted high-level return branch (optional baseline)
-  use_gae: False  # if True, use high-level GAE for allocator PPO
+  use_gae: False  # if True, use high-level GAE for MAPPO
   gamma_high: 0.99  # per-environment-step discount for duration-aware high-level SMDP returns
   gae_lambda: 0.95  # GAE lambda on high-level timescale
-  ppo_update_interval: 1  # high-level PPO update every N episodes (1 = same frequency as low-level training loop)
+  ppo_update_interval: 1  # update MAPPO when the episode counter is divisible by this interval
   iga_use_probabilistic_intention: True  # False keeps IAGA but hides learned base-policy preferences
   max_bs: 400  # max batch size for alloc training (lower action_length will result in higher batch size which may overflow memory)
   pi_ag_attn: False
