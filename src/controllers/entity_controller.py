@@ -36,10 +36,7 @@ class EntityMAC(BasicMAC):
                            **kwargs):
         if self.args.hier_agent["task_allocation"] in ["ppo", "mappo"]:
             allocs, pi_stats = self.alloc_policy.sample_allocation(meta_batch, test_mode=test_mode)
-            if self.alloc_critic.critic_condition_on_alloc:
-                values = self.alloc_critic(meta_batch, override_alloc=allocs)
-            else:
-                values = self.alloc_critic(meta_batch)
+            values = self.alloc_critic(meta_batch)
             if calc_stats:
                 ppo_stats = {
                     "action_seq": pi_stats["action_seq"],

@@ -547,10 +547,10 @@ class MAPPOAllocPolicy(nn.Module):
         agent_active = 1.0 - batch["entity_mask"][:, :self.n_agents].float()
         return logits, agent_embed, task_embed, agent_active
 
-    def _compute_logits(self, batch):
+    def _compute_logits(self, batch, disable_iga=False):
         base_logits, agent_embed, task_embed, agent_active = self._compute_base_logits(batch)
         iga_stats = {}
-        if self.use_iga:
+        if self.use_iga and not disable_iga:
             logits, iga_stats = self.iga_refiner(
                 base_logits=base_logits,
                 agent_embed=agent_embed,
@@ -562,8 +562,10 @@ class MAPPOAllocPolicy(nn.Module):
             logits = base_logits
         return logits, base_logits, agent_active, iga_stats
 
-    def _masked_dist(self, batch):
-        logits, base_logits, agent_active, iga_stats = self._compute_logits(batch)
+    def _masked_dist(self, batch, disable_iga=False):
+        logits, base_logits, agent_active, iga_stats = self._compute_logits(
+            batch, disable_iga=disable_iga
+        )
         task_mask = batch["task_mask"].bool().unsqueeze(1)
         masked_logits = logits.masked_fill(task_mask, th.finfo(logits.dtype).min)
         masked_base_logits = base_logits.masked_fill(task_mask, th.finfo(base_logits.dtype).min)
@@ -666,7 +668,12 @@ class MAPPOAllocPolicy(nn.Module):
             return stats
 
     def sample_allocation(self, batch, test_mode=False):
-        dist, masked_logits, masked_base_logits, agent_active, iga_stats = self._masked_dist(batch)
+        disable_iga = bool(
+            test_mode and self.args.hier_agent.get("eval_disable_iga", False)
+        )
+        dist, masked_logits, masked_base_logits, agent_active, iga_stats = self._masked_dist(
+            batch, disable_iga=disable_iga
+        )
         if test_mode:
             action_seq = masked_logits.argmax(dim=-1)
         else:

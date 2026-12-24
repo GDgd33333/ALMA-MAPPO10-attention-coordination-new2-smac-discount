@@ -39,7 +39,6 @@ hier_agent:
   task_allocation: "mappo"
   alloc_policy: "mappo"
   alloc_critic: "ppo"
-  critic_condition_on_alloc: False
   action_length: 5
   ppo_update_interval: 1
   use_gae: True
@@ -55,6 +54,9 @@ hier_agent:
   use_agent_id: True
   normalize_advantages: True
   use_iga: True
+  # Evaluation only: keep the complete checkpoint loaded while selecting
+  # tasks directly from the trained base logits.
+  eval_disable_iga: False
   iga_hidden_dim: 64
   iga_num_heads: 2
   iga_delta_scale: 0.1

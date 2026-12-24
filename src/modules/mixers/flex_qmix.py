@@ -165,7 +165,7 @@ class FlexQMixer(nn.Module):
         return (targets - self.targ_rms.mean) / self.targ_rms.var.sqrt()
 
     def denormalize(self, q):
-        if self.targ_rms.mean is None or not self.use_popart:
+        if not self.use_popart or self.targ_rms.mean is None:
             return q
         return q * self.targ_rms.var.sqrt() + self.targ_rms.mean
 

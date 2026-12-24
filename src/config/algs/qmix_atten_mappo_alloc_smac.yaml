@@ -42,7 +42,6 @@ hier_agent:
   task_allocation: "mappo"
   alloc_policy: "mappo"
   alloc_critic: "ppo"
-  critic_condition_on_alloc: False
   action_length: 3
   ppo_update_interval: 1
   use_gae: True

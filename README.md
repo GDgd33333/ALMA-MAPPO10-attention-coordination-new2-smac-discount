@@ -68,7 +68,7 @@ This design keeps the base MAPPO actor intact while injecting relation-aware coo
 This project follows a CTDE-style training paradigm:
 
 - **Centralized training**:
-  - the high-level MAPPO critic evaluates the team-level high-level allocation;
+  - the high-level MAPPO critic estimates the team's state value `V(s)` from global entity and task features, without using the current assignment.
   - the low-level QMIX mixer uses global state information to train joint action-value estimates.
 - **Agent-wise execution**:
   - the high-level actor outputs each agent's task distribution in parallel;
@@ -108,6 +108,7 @@ Current value-normalization behavior:
 │   │   ├── algs/
 │   │   │   ├── qmix_atten.yaml
 │   │   │   ├── qmix_atten_mappo_alloc.yaml
+│   │   │   ├── qmix_atten_mappo_alloc_lbf.yaml
 │   │   │   └── qmix_atten_mappo_alloc_smac.yaml
 │   │   └── envs/
 │   │       ├── ff.yaml
@@ -171,6 +172,67 @@ Recommended high-level setting:
 --hier_agent.action_length=3
 ```
 
+### Level-Based Foraging
+
+Install the official LBF environment in the training environment:
+
+```bash
+python -m pip install lbforaging==2.0.0
+```
+
+The default LBF configuration uses the full-observation standard scenario
+`Foraging-10x10-3p-3f-v3`. It preserves the original six-action interface:
+all actions are exposed and the native environment converts invalid actions to
+`NONE`.
+
+Use either task-conditioning mode through the existing switch:
+
+```bash
+cd src
+
+python main.py \
+  --env-config=lbf \
+  --config=qmix_atten_mappo_alloc_lbf
+```
+
+or:
+
+```bash
+cd src
+
+python main.py \
+  --env-config=lbf \
+  --config=qmix_atten_mappo_alloc_lbf \
+  --agent.subtask_cond=full_obs
+```
+
+The LBF algorithm configuration defaults to `mask`, which restricts the
+low-level entity attention to the assigned food task.
+`full_obs` retains all native LBF-visible entities and adds task-membership
+features. These modes use different network inputs and must be trained as
+separate runs.
+
+The project also registers these additional LBF test environments when its
+LBF adapter is imported:
+
+| Environment ID | Observation | Forced cooperation |
+| --- | --- | --- |
+| `Foraging-15x15-6p-6f-v3` | Full | No |
+| `Foraging-15x15-6p-8f-v3` | Full | No |
+| `Foraging-19x19-8p-8f-v3` | Full | No |
+| `Foraging-19x19-8p-9f-v3` | Full | No |
+| `Foraging-15x15-6p-6f-coop-v3` | Full | Yes |
+| `Foraging-2s-15x15-6p-8f-v3` | Sight radius 2 | No |
+
+Select one with, for example,
+`--env_args.env_id=lbforaging:Foraging-15x15-6p-8f-v3`.
+These registrations extend the matching official v3 scenarios to the requested
+food counts and use the native environment implementation. The current LBF
+configuration keeps the episode limit at 50 steps.
+For the `2s` scenario, the low-level observation mask follows the native sight
+window; the existing high-level allocator still consumes global entity/task
+features.
+
 ## Supported Scenarios
 
 ### SaveTheCity
@@ -207,10 +269,12 @@ In these SMAC multi-army tasks, a high-level task corresponds to an enemy army o
 
 ## Running Experiments
 
+Start each training example from the repository root.
+
 ### SaveTheCity Example
 
 ```bash
-cd /home/gud/ALMA-MAPPO10-attention-coordination/src
+cd src
 
 CUDA_VISIBLE_DEVICES=0 python main.py \
   --env-config=ff \
@@ -231,10 +295,10 @@ CUDA_VISIBLE_DEVICES=0 python main.py \
 
 ### SMAC Multi-Army Example
 
-Before running SMAC, set `SC2PATH` to a valid StarCraft II installation. On the current machine, the repaired installation path is:
+Before running SMAC, set `SC2PATH` to your StarCraft II installation. Adjust the example path as needed.
 
 ```bash
-export SC2PATH=/home/gud/sc2_fixed/StarCraftII
+export SC2PATH="$HOME/sc2_fixed/StarCraftII"
 ```
 
 If websocket connection errors occur, clear proxy variables before launching SC2:
@@ -248,8 +312,7 @@ export no_proxy=127.0.0.1,localhost
 Example command:
 
 ```bash
-cd /home/gud/ALMA-MAPPO10-attention-coordination/src
-export SC2PATH=/home/gud/sc2_fixed/StarCraftII
+cd src
 unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy WS_PROXY WSS_PROXY ws_proxy wss_proxy
 export NO_PROXY=127.0.0.1,localhost
 export no_proxy=127.0.0.1,localhost
@@ -264,7 +327,6 @@ CUDA_VISIBLE_DEVICES=0 python main.py \
   --hier_agent.alloc_policy=mappo \
   --hier_agent.alloc_critic=ppo \
   --hier_agent.use_agent_id=True \
-  --hier_agent.use_last_task=False \
   --t_max=50000000 \
   --lr=0.00025 \
   --hier_agent.action_length=3 \
@@ -305,10 +367,10 @@ TensorBoard logs are saved under:
 results/tb_logs
 ```
 
-Launch TensorBoard with:
+Launch TensorBoard from the repository root.
 
 ```bash
-tensorboard --logdir /home/gud/ALMA-MAPPO10-attention-coordination/results/tb_logs
+tensorboard --logdir results/tb_logs
 ```
 
 Useful metric groups include:
@@ -371,19 +433,31 @@ To adjust IAGA correction strength:
 --hier_agent.iga_delta_scale=0.2
 ```
 
-To use top-k graph sparsification:
+For SaveTheCity and Level-Based Foraging, set `--hier_agent.eval_disable_iga=True`
+to bypass IAGA during evaluation while loading the full policy checkpoint.
+The SMAC configuration does not expose this switch.
+
+The MAPPO critic uses the state value `V(s)`. Legacy checkpoints trained with
+`critic_condition_on_alloc=True` require the earlier critic architecture.
+
+## IAGA evaluation summaries
+
+Run these commands from the repository root with Python 3.9 or later and NumPy.
+Set `--root` to a directory containing evaluation JSON files. Each script writes
+its CSV and Markdown report in that directory. The episode counts and seed
+describe the existing evaluations. Change them to match your evaluation runs.
 
 ```bash
---hier_agent.iga_topk_agents=3
---hier_agent.iga_topk_tasks=3
+python summarize_iaga_toggle.py --root results/iaga_toggle_eval --episodes 160 --eval-seed 20261008
+python summarize_iaga_decomposition.py --root results/iaga_decomposition_eval_500 --episodes 500 --parallel-envs 20 --eval-seed 20261008
 ```
 
-The default setting uses full graphs:
+- The toggle script pairs `<checkpoint>__iaga_on.json` with `<checkpoint>__iaga_off.json`.
+- The decomposition script pairs `<checkpoint>__hiaga_on.json` with `<checkpoint>__hiaga_off.json` and compares them with separately trained `*__no_iaga_trained.json` runs.
 
-```text
-iga_topk_agents = 0
-iga_topk_tasks = 0
-```
+Each JSON file contains a list whose first item provides `eval_env_metrics/solved_mean`
+and `eval_env_metrics/return_mean`. Without `--root`, the scripts use the corresponding
+directory name under `~/checkpoint-HIAGA-20-21/`.
 
 ## Notes on Theoretical Analysis
 

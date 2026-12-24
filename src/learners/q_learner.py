@@ -78,14 +78,9 @@ class QLearner:
                 weight_decay=args.alloc_q_weight_decay)
 
             if self.args.hier_agent["task_allocation"] in ["ppo", "mappo"]:
-                critic_mode = (
-                    "allocation-conditioned C(s,Z)"
-                    if self.mac.alloc_critic.critic_condition_on_alloc
-                    else "state-only V(s)"
-                )
                 self.logger.console_logger.info(
-                    "High-level critic mode: {} (input_dim={})".format(
-                        critic_mode, self.mac.alloc_critic.critic_in_dim
+                    "High-level critic mode: state-only V(s) (input_dim={})".format(
+                        self.mac.alloc_critic.critic_in_dim
                     )
                 )
 
@@ -442,12 +437,7 @@ class QLearner:
             # 当前策略下的 entropy（通常是整张 allocation 序列的总 entropy）
             entropy = pi_eval["entropy"]
 
-            # State-only V(s) is the default. The allocation is supplied only
-            # for controlled runs using the legacy allocation-conditioned C(s, Z).
-            if self.mac.alloc_critic.critic_condition_on_alloc:
-                value_pred = self.mac.alloc_critic(meta_batch, override_alloc=alloc_onehot)
-            else:
-                value_pred = self.mac.alloc_critic(meta_batch)
+            value_pred = self.mac.alloc_critic(meta_batch)
 
             # --------------------------------------
             # 第八步：PPO actor 部分
@@ -651,10 +641,7 @@ class QLearner:
             pi_eval = self.mac.alloc_policy.evaluate_actions(meta_batch, alloc_actions)
             new_log_probs = pi_eval["log_probs"]
             entropy = pi_eval["entropy"]
-            if self.mac.alloc_critic.critic_condition_on_alloc:
-                value_pred = self.mac.alloc_critic(meta_batch, override_alloc=alloc_onehot)
-            else:
-                value_pred = self.mac.alloc_critic(meta_batch)
+            value_pred = self.mac.alloc_critic(meta_batch)
 
             ratio = th.exp(new_log_probs - old_log_probs)
             adv_agent = advantages.unsqueeze(1).expand_as(ratio)

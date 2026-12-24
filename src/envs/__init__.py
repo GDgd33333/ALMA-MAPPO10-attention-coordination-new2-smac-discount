@@ -3,6 +3,7 @@ from functools import partial
 from .multiagentenv import MultiAgentEnv
 from .starcraft2 import StarCraft2Env, StarCraft2CustomEnv, StarCraft2MultiArmyEnv
 from .firefighters import FireFightersEnv
+from .lbf import LBFEntityEnv
 
 from .starcraft2 import custom_scenario_registry as sc_scenarios
 from .firefighters import scenarios as ff_scenarios
@@ -19,6 +20,7 @@ REGISTRY["sc2"] = partial(env_fn, env=StarCraft2Env)
 REGISTRY["sc2custom"] = partial(env_fn, env=StarCraft2CustomEnv)
 REGISTRY["sc2multiarmy"] = partial(env_fn, env=StarCraft2MultiArmyEnv)
 REGISTRY["ff"] = partial(env_fn, env=FireFightersEnv)
+REGISTRY["lbf"] = partial(env_fn, env=LBFEntityEnv)
 
 s_REGISTRY = {}
 s_REGISTRY.update(sc_scenarios)
